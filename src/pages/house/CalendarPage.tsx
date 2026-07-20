@@ -30,12 +30,12 @@ export function CalendarPage() {
   const today = useMemo(() => new Date(), []);
 
   const upcomingByDay = useMemo(() => {
-    const map = new Map<string, Task[]>();
+    const map = new Map<string, { task: Task; assigneeId?: string }[]>();
     for (const task of tasks) {
-      for (const date of projectOccurrences(task, today, gridEnd)) {
-        const key = dayKey(date);
+      for (const occ of projectOccurrences(task, today, gridEnd)) {
+        const key = dayKey(occ.date);
         const arr = map.get(key) ?? [];
-        arr.push(task);
+        arr.push({ task, assigneeId: occ.assigneeId });
         map.set(key, arr);
       }
     }
@@ -64,7 +64,7 @@ export function CalendarPage() {
     if (isPast && !isCurrentToday) {
       return (completionsByDay.get(key) ?? []).map((c) => zoneById.get(c.zoneId)?.color).filter(Boolean) as string[];
     }
-    return (upcomingByDay.get(key) ?? []).map((t) => zoneById.get(t.zoneId)?.color).filter(Boolean) as string[];
+    return (upcomingByDay.get(key) ?? []).map((entry) => zoneById.get(entry.task.zoneId)?.color).filter(Boolean) as string[];
   }
 
   return (
@@ -153,9 +153,9 @@ export function CalendarPage() {
             {selectedUpcoming.length === 0 ? (
               <p className="text-sm text-muted-foreground py-4">Nada pendiente hoy.</p>
             ) : (
-              selectedUpcoming.map((task) => {
+              selectedUpcoming.map(({ task, assigneeId }) => {
                 const zone = zoneById.get(task.zoneId);
-                const assignee = task.assigneeId ? memberById.get(task.assigneeId) : undefined;
+                const assignee = assigneeId ? memberById.get(assigneeId) : undefined;
                 const assigneeIndex = assignee ? members.findIndex((m) => m.id === assignee.id) : 0;
                 return (
                   <div
@@ -190,12 +190,15 @@ export function CalendarPage() {
             {selectedUpcoming.length === 0 ? (
               <p className="text-sm text-muted-foreground py-4">Nada programado ese día.</p>
             ) : (
-              selectedUpcoming.map((task) => {
+              selectedUpcoming.map(({ task, assigneeId }) => {
                 const zone = zoneById.get(task.zoneId);
+                const assignee = assigneeId ? memberById.get(assigneeId) : undefined;
+                const assigneeIndex = assignee ? members.findIndex((m) => m.id === assignee.id) : 0;
                 return (
                   <div key={task.id} className="flex items-center gap-3 p-3 rounded-2xl bg-card border border-border">
                     <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: zone?.color }} />
                     <p className="text-sm text-foreground flex-1 min-w-0 truncate">{task.text}</p>
+                    {assignee && <MemberAvatar member={assignee} index={assigneeIndex} size="xs" />}
                     <span className="text-xs text-muted-foreground flex-shrink-0">{task.points} pts</span>
                   </div>
                 );

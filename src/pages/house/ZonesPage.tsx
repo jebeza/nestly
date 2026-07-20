@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Plus, Pencil, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useZones, useTasks } from "@/lib/house/useHouse";
 import { zoneIcon } from "@/lib/house/catalog";
@@ -31,16 +32,26 @@ export function ZonesPage() {
     setFormOpen(true);
   }
 
-  function handleSubmit(input: Pick<Zone, "name" | "icon" | "color">) {
-    if (editingZone) update(editingZone.id, input);
-    else add(input);
+  async function handleSubmit(input: Pick<Zone, "name" | "icon" | "color">) {
+    try {
+      if (editingZone) await update(editingZone.id, input);
+      else await add(input);
+    } catch (err) {
+      console.error(err);
+      toast.error("No se pudo guardar la zona. Inténtalo de nuevo.");
+    }
   }
 
   async function handleDelete(zoneId: string) {
-    const ok = await remove(zoneId);
-    if (!ok) {
-      setBlockedZoneId(zoneId);
-      setTimeout(() => setBlockedZoneId((current) => (current === zoneId ? null : current)), 2500);
+    try {
+      const ok = await remove(zoneId);
+      if (!ok) {
+        setBlockedZoneId(zoneId);
+        setTimeout(() => setBlockedZoneId((current) => (current === zoneId ? null : current)), 2500);
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error("No se pudo eliminar la zona. Inténtalo de nuevo.");
     }
   }
 

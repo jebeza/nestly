@@ -34,7 +34,10 @@ export interface TaskRow {
   frequency: TaskFrequency;
   interval_days: number | null;
   points: number;
-  assignee_id: string | null;
+  assignee_ids: string[] | null;
+  rotation_index: number;
+  rotation_every: number;
+  rotation_progress: number;
   due_date: string;
   done: boolean;
   created_at: string;
@@ -91,7 +94,10 @@ export function taskFromRow(row: TaskRow): Task {
     frequency: row.frequency,
     intervalDays: row.interval_days ?? undefined,
     points: row.points,
-    assigneeId: row.assignee_id ?? undefined,
+    assigneeIds: row.assignee_ids ?? [],
+    rotationIndex: row.rotation_index,
+    rotationEvery: row.rotation_every,
+    rotationProgress: row.rotation_progress,
     dueDate: row.due_date,
     done: row.done,
     createdAt: Date.parse(row.created_at),

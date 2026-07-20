@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
+import { toast } from "sonner";
 import { useTasks, useZones, useMembers } from "@/lib/house/useHouse";
-import { isTaskPending } from "@/lib/house/recurrence";
+import { currentAssigneeId, isTaskPending } from "@/lib/house/recurrence";
 import { ProgressRing } from "@/components/house/ProgressRing";
 import { ZoneChip } from "@/components/house/ZoneChip";
 import { MemberAvatar } from "@/components/house/MemberAvatar";
@@ -27,7 +28,7 @@ export function TasksPage() {
 
   const filtered = useMemo(
     () =>
-      tasks.filter((t) => (zoneFilter ? t.zoneId === zoneFilter : true) && (memberFilter ? t.assigneeId === memberFilter : true)),
+      tasks.filter((t) => (zoneFilter ? t.zoneId === zoneFilter : true) && (memberFilter ? t.assigneeIds.includes(memberFilter) : true)),
     [tasks, zoneFilter, memberFilter],
   );
 
@@ -48,13 +49,37 @@ export function TasksPage() {
     setFormOpen(true);
   }
 
-  function handleSubmit(input: NewTaskInput) {
-    if (editingTask) update(editingTask.id, input);
-    else add(input);
+  async function handleSubmit(input: NewTaskInput) {
+    try {
+      if (editingTask) await update(editingTask.id, input);
+      else await add(input);
+    } catch (err) {
+      console.error(err);
+      toast.error("No se pudo guardar la tarea. Inténtalo de nuevo.");
+    }
+  }
+
+  async function handleToggle(taskId: string) {
+    try {
+      await toggle(taskId);
+    } catch (err) {
+      console.error(err);
+      toast.error("No se pudo actualizar la tarea. Inténtalo de nuevo.");
+    }
+  }
+
+  async function handleDelete(taskId: string) {
+    try {
+      await remove(taskId);
+    } catch (err) {
+      console.error(err);
+      toast.error("No se pudo eliminar la tarea. Inténtalo de nuevo.");
+    }
   }
 
   function renderTask(task: Task) {
-    const assignee = task.assigneeId ? members.find((m) => m.id === task.assigneeId) : undefined;
+    const assigneeId = currentAssigneeId(task);
+    const assignee = assigneeId ? members.find((m) => m.id === assigneeId) : undefined;
     return (
       <TaskCard
         key={task.id}
@@ -62,9 +87,9 @@ export function TasksPage() {
         zone={zoneById.get(task.zoneId)}
         assignee={assignee}
         assigneeIndex={assignee ? memberIndex.get(assignee.id) ?? 0 : 0}
-        onToggle={() => toggle(task.id)}
+        onToggle={() => handleToggle(task.id)}
         onEdit={() => openEdit(task)}
-        onDelete={() => remove(task.id)}
+        onDelete={() => handleDelete(task.id)}
       />
     );
   }

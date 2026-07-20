@@ -2,7 +2,7 @@ import { supabase } from "@/lib/supabase/client";
 import { ensureAnonSession } from "@/lib/supabase/session";
 import { generateHouseCode } from "./id";
 import { DEFAULT_ZONES } from "./catalog";
-import { nextDueDate, todayISO } from "./recurrence";
+import { advanceRotation, currentAssigneeId, nextDueDate, todayISO } from "./recurrence";
 import { memberPoints } from "./stats";
 import { getActiveMemberId } from "./localDevice";
 import {
@@ -29,7 +29,9 @@ export interface NewTaskInput {
   frequency: TaskFrequency;
   intervalDays?: number;
   points: number;
-  assigneeId?: string;
+  assigneeIds?: string[];
+  /** How many completions each person in the rotation does before the turn passes on. Default 1. */
+  rotationEvery?: number;
 }
 
 // ─── Houses ──────────────────────────────────────────────────────────────
@@ -102,7 +104,8 @@ export async function addMember(code: string, name: string): Promise<Member> {
 }
 
 export async function removeMember(code: string, memberId: string): Promise<void> {
-  await supabase.from("members").delete().eq("id", memberId).eq("house_id", code);
+  const { error } = await supabase.from("members").delete().eq("id", memberId).eq("house_id", code);
+  if (error) throw error;
 }
 
 // ─── Zones ───────────────────────────────────────────────────────────────
@@ -120,14 +123,16 @@ export async function addZone(code: string, input: Pick<Zone, "name" | "icon" | 
 }
 
 export async function updateZone(code: string, zoneId: string, patch: Partial<Pick<Zone, "name" | "icon" | "color">>): Promise<void> {
-  await supabase.from("zones").update(patch).eq("id", zoneId).eq("house_id", code);
+  const { error } = await supabase.from("zones").update(patch).eq("id", zoneId).eq("house_id", code);
+  if (error) throw error;
 }
 
 /** Returns false without deleting when the zone still has tasks in it. */
 export async function removeZone(code: string, zoneId: string): Promise<boolean> {
   const { count } = await supabase.from("tasks").select("id", { count: "exact", head: true }).eq("zone_id", zoneId);
   if (count && count > 0) return false;
-  await supabase.from("zones").delete().eq("id", zoneId).eq("house_id", code);
+  const { error } = await supabase.from("zones").delete().eq("id", zoneId).eq("house_id", code);
+  if (error) throw error;
   return true;
 }
 
@@ -152,7 +157,10 @@ export async function addTask(code: string, input: NewTaskInput): Promise<Task> 
     frequency: input.frequency,
     interval_days: input.intervalDays ?? null,
     points: input.points,
-    assignee_id: input.assigneeId ?? null,
+    assignee_ids: input.assigneeIds ?? [],
+    rotation_index: 0,
+    rotation_every: Math.max(1, input.rotationEvery ?? 1),
+    rotation_progress: 0,
     due_date: todayISO(),
     done: false,
   };
@@ -168,14 +176,19 @@ export async function updateTask(code: string, taskId: string, patch: Partial<Ta
   if (patch.frequency !== undefined) row.frequency = patch.frequency;
   if ("intervalDays" in patch) row.interval_days = patch.intervalDays ?? null;
   if (patch.points !== undefined) row.points = patch.points;
-  if ("assigneeId" in patch) row.assignee_id = patch.assigneeId ?? null;
+  if (patch.assigneeIds !== undefined) row.assignee_ids = patch.assigneeIds;
+  if (patch.rotationIndex !== undefined) row.rotation_index = patch.rotationIndex;
+  if (patch.rotationEvery !== undefined) row.rotation_every = Math.max(1, patch.rotationEvery);
+  if (patch.rotationProgress !== undefined) row.rotation_progress = patch.rotationProgress;
   if (patch.dueDate !== undefined) row.due_date = patch.dueDate;
   if ("done" in patch) row.done = patch.done ?? false;
-  await supabase.from("tasks").update(row).eq("id", taskId).eq("house_id", code);
+  const { error } = await supabase.from("tasks").update(row).eq("id", taskId).eq("house_id", code);
+  if (error) throw error;
 }
 
 export async function removeTask(code: string, taskId: string): Promise<void> {
-  await supabase.from("tasks").delete().eq("id", taskId).eq("house_id", code);
+  const { error } = await supabase.from("tasks").delete().eq("id", taskId).eq("house_id", code);
+  if (error) throw error;
 }
 
 async function logCompletion(code: string, task: Task) {
@@ -183,7 +196,7 @@ async function logCompletion(code: string, task: Task) {
     house_id: code,
     task_id: task.id,
     zone_id: task.zoneId,
-    member_id: task.assigneeId ?? getActiveMemberId(code) ?? null,
+    member_id: currentAssigneeId(task) ?? getActiveMemberId(code) ?? null,
     points: task.points,
   });
 }
@@ -221,7 +234,12 @@ export async function toggleTaskCompletion(code: string, taskId: string): Promis
   }
 
   await logCompletion(code, task);
-  await updateTask(code, taskId, { dueDate: nextDueDate(task.frequency, task.intervalDays, new Date()) });
+  const { rotationIndex, rotationProgress } = advanceRotation(task);
+  await updateTask(code, taskId, {
+    dueDate: nextDueDate(task.frequency, task.intervalDays, new Date()),
+    rotationIndex,
+    rotationProgress,
+  });
 }
 
 // ─── Completions (history, feeds stats) ─────────────────────────────────
@@ -247,7 +265,8 @@ export async function addReward(code: string, input: Pick<Reward, "icon" | "titl
 }
 
 export async function removeReward(code: string, rewardId: string): Promise<void> {
-  await supabase.from("rewards").delete().eq("id", rewardId).eq("house_id", code);
+  const { error } = await supabase.from("rewards").delete().eq("id", rewardId).eq("house_id", code);
+  if (error) throw error;
 }
 
 export async function listRedemptions(code: string): Promise<Redemption[]> {

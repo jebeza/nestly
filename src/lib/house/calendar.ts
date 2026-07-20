@@ -11,20 +11,26 @@ import {
   startOfMonth,
   startOfWeek,
 } from "date-fns";
+import { advanceRotation, currentAssigneeId } from "./recurrence";
 import type { Task } from "./types";
 
-/** All occurrence dates of a task that fall within [rangeStart, rangeEnd] (inclusive, day precision). */
-export function projectOccurrences(task: Task, rangeStart: Date, rangeEnd: Date): Date[] {
+export interface TaskOccurrence {
+  date: Date;
+  assigneeId?: string;
+}
+
+/** All occurrences of a task that fall within [rangeStart, rangeEnd] (inclusive, day precision), with whose turn it is projected to be for each. */
+export function projectOccurrences(task: Task, rangeStart: Date, rangeEnd: Date): TaskOccurrence[] {
   const start = startOfDay(rangeStart);
   const end = startOfDay(rangeEnd);
-  const dates: Date[] = [];
+  const occurrences: TaskOccurrence[] = [];
 
   if (task.frequency === "once") {
-    if (task.done) return dates;
+    if (task.done) return occurrences;
     const due = startOfDay(parseISO(task.dueDate));
     const shown = due < start ? start : due;
-    if (shown >= start && shown <= end) dates.push(shown);
-    return dates;
+    if (shown >= start && shown <= end) occurrences.push({ date: shown, assigneeId: currentAssigneeId(task) });
+    return occurrences;
   }
 
   const today = startOfDay(new Date());
@@ -33,14 +39,16 @@ export function projectOccurrences(task: Task, rangeStart: Date, rangeEnd: Date)
 
   const step = task.frequency === "daily" ? 1 : task.frequency === "weekly" ? 7 : task.frequency === "custom" ? Math.max(1, task.intervalDays ?? 1) : null;
 
+  let rotation = { rotationIndex: task.rotationIndex, rotationProgress: task.rotationProgress };
   let guard = 0;
   while (cursor <= end && guard < 500) {
     guard++;
-    if (cursor >= start) dates.push(cursor);
+    if (cursor >= start) occurrences.push({ date: cursor, assigneeId: currentAssigneeId({ assigneeIds: task.assigneeIds, ...rotation }) });
+    rotation = advanceRotation({ assigneeIds: task.assigneeIds, rotationEvery: task.rotationEvery, ...rotation });
     cursor = task.frequency === "monthly" ? addMonths(cursor, 1) : addDays(cursor, step ?? 1);
   }
 
-  return dates;
+  return occurrences;
 }
 
 export interface MonthGridDay {

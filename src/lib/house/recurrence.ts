@@ -37,6 +37,24 @@ export function nextDueDate(frequency: TaskFrequency, intervalDays: number | und
   }
 }
 
+/** Whose turn it is right now, given the task's rotation pool and current position in it. */
+export function currentAssigneeId(task: Pick<Task, "assigneeIds" | "rotationIndex">): string | undefined {
+  if (task.assigneeIds.length === 0) return undefined;
+  return task.assigneeIds[task.rotationIndex % task.assigneeIds.length];
+}
+
+/** Rotation state after one more completion — advances to the next person once rotationEvery is reached. */
+export function advanceRotation(
+  task: Pick<Task, "assigneeIds" | "rotationIndex" | "rotationEvery" | "rotationProgress">,
+): { rotationIndex: number; rotationProgress: number } {
+  if (task.assigneeIds.length === 0) return { rotationIndex: 0, rotationProgress: 0 };
+  const progress = task.rotationProgress + 1;
+  if (progress >= Math.max(1, task.rotationEvery)) {
+    return { rotationIndex: (task.rotationIndex + 1) % task.assigneeIds.length, rotationProgress: 0 };
+  }
+  return { rotationIndex: task.rotationIndex, rotationProgress: progress };
+}
+
 export function isTaskPending(task: Task): boolean {
   if (task.frequency === "once") return !task.done;
   return task.dueDate <= todayISO();

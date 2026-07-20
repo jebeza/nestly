@@ -32,6 +32,24 @@ export function RewardsPage() {
     else toast.error("No se pudo canjear. Inténtalo de nuevo.");
   }
 
+  async function handleAddReward(input: Parameters<typeof add>[0]) {
+    try {
+      await add(input);
+    } catch (err) {
+      console.error(err);
+      toast.error("No se pudo añadir la recompensa. Inténtalo de nuevo.");
+    }
+  }
+
+  async function handleDeleteReward(rewardId: string) {
+    try {
+      await remove(rewardId);
+    } catch (err) {
+      console.error(err);
+      toast.error("No se pudo eliminar la recompensa. Inténtalo de nuevo.");
+    }
+  }
+
   return (
     <div className="space-y-5">
       <div>
@@ -77,7 +95,7 @@ export function RewardsPage() {
                       </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => remove(reward.id)} variant="destructive">
+                      <DropdownMenuItem onClick={() => handleDeleteReward(reward.id)} variant="destructive">
                         <Trash2 className="w-3.5 h-3.5" /> Eliminar
                       </DropdownMenuItem>
                     </DropdownMenuContent>
@@ -106,7 +124,7 @@ export function RewardsPage() {
         )}
       </div>
 
-      <RewardFormSheet open={formOpen} onOpenChange={setFormOpen} onSubmit={add} />
+      <RewardFormSheet open={formOpen} onOpenChange={setFormOpen} onSubmit={handleAddReward} />
     </div>
   );
 }

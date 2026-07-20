@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
+import { Check } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { MemberAvatar } from "@/components/house/MemberAvatar";
+import { cn } from "@/lib/utils";
 import type { NewTaskInput } from "@/lib/house/remote";
 import type { Member, Task, TaskFrequency, Zone } from "@/lib/house/types";
 
@@ -37,7 +40,8 @@ export function TaskFormSheet({
   const [frequency, setFrequency] = useState<TaskFrequency>("once");
   const [intervalDays, setIntervalDays] = useState("3");
   const [points, setPoints] = useState("10");
-  const [assigneeId, setAssigneeId] = useState<string>("");
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
+  const [rotationEvery, setRotationEvery] = useState("1");
 
   useEffect(() => {
     if (!open) return;
@@ -46,8 +50,22 @@ export function TaskFormSheet({
     setFrequency(task?.frequency ?? "once");
     setIntervalDays(String(task?.intervalDays ?? 3));
     setPoints(String(task?.points ?? 10));
-    setAssigneeId(task?.assigneeId ?? "");
+    setAssigneeIds(task?.assigneeIds ?? []);
+    setRotationEvery(String(task?.rotationEvery ?? 1));
   }, [open, task, defaultZoneId, zones]);
+
+  function toggleAssignee(memberId: string) {
+    setAssigneeIds((prev) => (prev.includes(memberId) ? prev.filter((id) => id !== memberId) : [...prev, memberId]));
+  }
+
+  function handleFrequencyChange(value: TaskFrequency) {
+    setFrequency(value);
+    // Rotation between several people only means anything once a task
+    // repeats — a "once" task can only ever have a single assignee.
+    if (value === "once" && assigneeIds.length > 1) setAssigneeIds((prev) => prev.slice(0, 1));
+  }
+
+  const isRecurring = frequency !== "once";
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -58,7 +76,8 @@ export function TaskFormSheet({
       frequency,
       intervalDays: frequency === "custom" ? Math.max(1, Number(intervalDays) || 1) : undefined,
       points: Math.max(0, Number(points) || 0),
-      assigneeId: assigneeId || undefined,
+      assigneeIds,
+      rotationEvery: assigneeIds.length > 1 ? Math.max(1, Number(rotationEvery) || 1) : undefined,
     });
     onOpenChange(false);
   }
@@ -93,7 +112,7 @@ export function TaskFormSheet({
 
           <div className="flex flex-col gap-1.5">
             <Label>Frecuencia</Label>
-            <Select value={frequency} onValueChange={(v) => setFrequency(v as TaskFrequency)}>
+            <Select value={frequency} onValueChange={(v) => handleFrequencyChange(v as TaskFrequency)}>
               <SelectTrigger className="w-full">
                 <SelectValue />
               </SelectTrigger>
@@ -120,28 +139,95 @@ export function TaskFormSheet({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="task-points">Puntos</Label>
-              <Input id="task-points" type="number" min={0} value={points} onChange={(e) => setPoints(e.target.value)} />
+          {isRecurring ? (
+            <>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="task-points">Puntos</Label>
+                <Input id="task-points" type="number" min={0} value={points} onChange={(e) => setPoints(e.target.value)} className="w-28" />
+              </div>
+
+              <div className="flex flex-col gap-2 rounded-2xl border border-border bg-secondary/40 p-3">
+                <div className="flex flex-col gap-1.5">
+                  <Label>Asignar a</Label>
+                  <div className="flex flex-wrap gap-2">
+                    {members.map((member) => {
+                      const turn = assigneeIds.indexOf(member.id);
+                      const selected = turn !== -1;
+                      return (
+                        <button
+                          key={member.id}
+                          type="button"
+                          onClick={() => toggleAssignee(member.id)}
+                          className={cn(
+                            "relative flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-full border-2 text-sm font-medium transition-colors bg-background",
+                            selected ? "border-primary text-foreground" : "border-border text-muted-foreground",
+                          )}
+                        >
+                          <MemberAvatar member={member} index={members.indexOf(member)} size="xs" />
+                          {member.name}
+                          {selected && (
+                            <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[10px] font-semibold flex items-center justify-center">
+                              {assigneeIds.length > 1 ? turn + 1 : <Check className="w-2.5 h-2.5" />}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                    {members.length === 0 && <p className="text-sm text-muted-foreground">Todavía no hay miembros en la casa.</p>}
+                  </div>
+                </div>
+
+                {assigneeIds.length > 1 && (
+                  <div className="flex items-center justify-between gap-2 pt-2 mt-1 border-t border-border">
+                    <Label htmlFor="task-rotation-every" className="text-xs font-normal text-muted-foreground">
+                      Cambiar de turno cada
+                    </Label>
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        id="task-rotation-every"
+                        type="number"
+                        min={1}
+                        value={rotationEvery}
+                        onChange={(e) => setRotationEvery(e.target.value)}
+                        className="w-14 h-8 text-center"
+                      />
+                      <span className="text-xs text-muted-foreground">{Number(rotationEvery) === 1 ? "vez" : "veces"}</span>
+                    </div>
+                  </div>
+                )}
+
+                {assigneeIds.length > 1 && (
+                  <p className="text-xs text-muted-foreground">
+                    Hoy le toca a{" "}
+                    <span className="font-medium text-foreground">{members.find((m) => m.id === assigneeIds[0])?.name ?? ""}</span>.
+                  </p>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="task-points">Puntos</Label>
+                <Input id="task-points" type="number" min={0} value={points} onChange={(e) => setPoints(e.target.value)} />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Asignar a</Label>
+                <Select value={assigneeIds[0] ?? "unassigned"} onValueChange={(v) => setAssigneeIds(v === "unassigned" ? [] : [v])}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="unassigned">Sin asignar</SelectItem>
+                    {members.map((member) => (
+                      <SelectItem key={member.id} value={member.id}>
+                        {member.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Asignar a</Label>
-              <Select value={assigneeId || "unassigned"} onValueChange={(v) => setAssigneeId(v === "unassigned" ? "" : v)}>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="unassigned">Sin asignar</SelectItem>
-                  {members.map((member) => (
-                    <SelectItem key={member.id} value={member.id}>
-                      {member.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+          )}
 
           <Button type="submit" size="lg" className="rounded-xl mt-2" disabled={!text.trim() || !zoneId}>
             {task ? "Guardar cambios" : "Añadir tarea"}

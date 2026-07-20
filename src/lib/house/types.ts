@@ -29,7 +29,14 @@ export interface Task {
   /** Only meaningful when frequency is "custom" — repeat every N days. */
   intervalDays?: number;
   points: number;
-  assigneeId?: string;
+  /** Rotation pool, in turn order. One entry = fixed assignee; empty = unassigned. */
+  assigneeIds: string[];
+  /** Index into assigneeIds for whose turn it currently is. */
+  rotationIndex: number;
+  /** How many completions each person does before the turn passes on. Default 1 (alternates every time). */
+  rotationEvery: number;
+  /** Completions logged so far within the current person's turn; resets to 0 when the turn passes on. */
+  rotationProgress: number;
   /** Next (or only, for "once") scheduled date, ISO yyyy-MM-dd. */
   dueDate: string;
   /** "once" tasks track completion directly; recurring tasks use dueDate. */
