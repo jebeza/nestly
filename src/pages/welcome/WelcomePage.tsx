@@ -3,7 +3,7 @@ import { CheckSquare, QrCode, Home, ArrowRight, ChevronRight } from "lucide-reac
 import { useHouses } from "@/lib/house/useHouse";
 
 export function WelcomePage() {
-  const houses = useHouses();
+  const { houses } = useHouses();
 
   return (
     <div className="min-h-screen bg-background flex flex-col items-center justify-center px-6 py-12 relative overflow-hidden">

@@ -21,10 +21,18 @@ const MOBILE_NAV_ITEMS = (code: string) => NAV_ITEMS(code).filter((item) => item
 export function HouseLayout() {
   const { code: rawCode } = useParams<{ code: string }>();
   const code = normalizeHouseCode(rawCode ?? "");
-  const house = useHouse(code);
+  const house = useHouse(code); // undefined = loading, null = not found, House = found
   const [activeMember] = useActiveMember(code);
 
-  if (!house) {
+  if (house === undefined) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <p className="text-sm text-muted-foreground">Cargando…</p>
+      </div>
+    );
+  }
+
+  if (house === null) {
     return <Navigate to="/start" replace />;
   }
 

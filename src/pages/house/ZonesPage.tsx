@@ -36,8 +36,8 @@ export function ZonesPage() {
     else add(input);
   }
 
-  function handleDelete(zoneId: string) {
-    const ok = remove(zoneId);
+  async function handleDelete(zoneId: string) {
+    const ok = await remove(zoneId);
     if (!ok) {
       setBlockedZoneId(zoneId);
       setTimeout(() => setBlockedZoneId((current) => (current === zoneId ? null : current)), 2500);

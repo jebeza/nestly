@@ -2,8 +2,6 @@ export interface House {
   id: string;
   name: string;
   createdAt: number;
-  /** True when this device joined via invite instead of creating the house. */
-  joinedAsGuest?: boolean;
 }
 
 export interface Member {

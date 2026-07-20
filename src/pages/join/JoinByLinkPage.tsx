@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams, Link } from "react-router";
 import { Home } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getActiveMemberId, getHouse, joinHouseShell } from "@/lib/house/storage";
+import { getHouse, joinHouse } from "@/lib/house/remote";
+import { getActiveMemberId, rememberHouse, setActiveMemberId } from "@/lib/house/localDevice";
 import { normalizeHouseCode } from "@/lib/house/id";
 
 export function JoinByLinkPage() {
@@ -14,13 +16,18 @@ export function JoinByLinkPage() {
   const code = normalizeHouseCode(rawCode ?? "");
   const houseNameHint = searchParams.get("name")?.trim() || "Esta casa";
   const [memberName, setMemberName] = useState("");
-
-  const existingHouse = getHouse(code);
+  const [houseName, setHouseName] = useState(houseNameHint);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (existingHouse && getActiveMemberId(code)) {
+    if (!code) return;
+    if (getActiveMemberId(code)) {
       navigate(`/house/${code}`, { replace: true });
+      return;
     }
+    getHouse(code).then((house) => {
+      if (house) setHouseName(house.name);
+    });
     // Only relevant on first mount for this code.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code]);
@@ -36,11 +43,19 @@ export function JoinByLinkPage() {
     );
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!memberName.trim()) return;
-    joinHouseShell(code, existingHouse?.name ?? houseNameHint, memberName.trim());
-    navigate(`/house/${code}`, { replace: true });
+    if (!memberName.trim() || submitting) return;
+    setSubmitting(true);
+    try {
+      const { house, member } = await joinHouse(code, houseName, memberName.trim());
+      rememberHouse(house.id);
+      setActiveMemberId(house.id, member.id);
+      navigate(`/house/${code}`, { replace: true });
+    } catch {
+      toast.error("No se pudo entrar en la casa. Comprueba tu conexión e inténtalo de nuevo.");
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -50,9 +65,7 @@ export function JoinByLinkPage() {
           <div className="w-14 h-14 bg-primary/10 rounded-2xl flex items-center justify-center mb-4">
             <Home className="w-7 h-7 text-primary" />
           </div>
-          <h1 className="text-xl font-semibold text-foreground text-center">
-            Unirte a "{existingHouse?.name ?? houseNameHint}"
-          </h1>
+          <h1 className="text-xl font-semibold text-foreground text-center">Unirte a "{houseName}"</h1>
           <p className="text-sm text-muted-foreground mt-1 text-center">Código {code}</p>
         </div>
 
@@ -67,15 +80,10 @@ export function JoinByLinkPage() {
               autoFocus
             />
           </div>
-          <Button type="submit" size="lg" className="rounded-xl" disabled={!memberName.trim()}>
-            Unirme
+          <Button type="submit" size="lg" className="rounded-xl" disabled={!memberName.trim() || submitting}>
+            {submitting ? "Entrando…" : "Unirme"}
           </Button>
         </form>
-
-        <p className="text-xs text-muted-foreground text-center mt-4 leading-relaxed">
-          Por ahora cada dispositivo guarda sus propios datos. La sincronización entre todos los miembros llegará en una
-          próxima versión.
-        </p>
 
         <Link to="/start" className="block mt-4 text-sm text-muted-foreground hover:text-foreground transition-colors text-center">
           ← Volver

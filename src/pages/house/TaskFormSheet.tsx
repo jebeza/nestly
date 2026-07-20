@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { NewTaskInput } from "@/lib/house/storage";
+import type { NewTaskInput } from "@/lib/house/remote";
 import type { Member, Task, TaskFrequency, Zone } from "@/lib/house/types";
 
 const FREQUENCY_OPTIONS: { value: TaskFrequency; label: string }[] = [

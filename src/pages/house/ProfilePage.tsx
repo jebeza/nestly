@@ -5,7 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { MemberAvatar } from "@/components/house/MemberAvatar";
 import { useCompletions, useMembers, useRedemptions, useActiveMember } from "@/lib/house/useHouse";
 import { levelForPoints, memberPoints, memberStreak } from "@/lib/house/stats";
-import { leaveHouse } from "@/lib/house/storage";
+import { forgetHouse } from "@/lib/house/localDevice";
 import { useHouseContext } from "./context";
 
 export function ProfilePage() {
@@ -26,7 +26,7 @@ export function ProfilePage() {
   const activeIndex = Math.max(0, members.findIndex((m) => m.id === activeMember.id));
 
   function handleLeaveHouse() {
-    leaveHouse(code);
+    forgetHouse(code);
     navigate("/start", { replace: true });
   }
 

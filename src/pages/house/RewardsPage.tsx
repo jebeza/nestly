@@ -22,13 +22,14 @@ export function RewardsPage() {
 
   const recentRedemptions = useMemo(() => [...redemptions].sort((a, b) => b.redeemedAt - a.redeemedAt).slice(0, 10), [redemptions]);
 
-  function handleRedeem(rewardId: string, cost: number) {
+  async function handleRedeem(rewardId: string, cost: number) {
     if (available < cost) {
       toast.error("No tienes puntos suficientes todavía");
       return;
     }
-    const redemption = redeem(rewardId);
+    const redemption = await redeem(rewardId);
     if (redemption) toast.success(`Has canjeado "${redemption.rewardTitle}"`);
+    else toast.error("No se pudo canjear. Inténtalo de nuevo.");
   }
 
   return (

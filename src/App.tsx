@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { Toaster } from "@/components/ui/sonner";
+import { ensureAnonSession } from "@/lib/supabase/session";
 import { LandingPage } from "@/pages/LandingPage";
 import { WelcomePage } from "@/pages/welcome/WelcomePage";
 import { CreateHousePage } from "@/pages/welcome/CreateHousePage";
@@ -15,6 +17,20 @@ import { ProfilePage } from "@/pages/house/ProfilePage";
 import { InvitePage } from "@/pages/house/InvitePage";
 
 export default function App() {
+  const [authReady, setAuthReady] = useState(false);
+
+  useEffect(() => {
+    ensureAnonSession().finally(() => setAuthReady(true));
+  }, []);
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <p className="text-sm text-muted-foreground">Cargando…</p>
+      </div>
+    );
+  }
+
   return (
     <BrowserRouter>
       <Toaster position="top-center" />

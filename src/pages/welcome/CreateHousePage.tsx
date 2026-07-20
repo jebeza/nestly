@@ -1,23 +1,34 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router";
 import { Home } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createHouse } from "@/lib/house/storage";
+import { createHouse } from "@/lib/house/remote";
+import { rememberHouse, setActiveMemberId } from "@/lib/house/localDevice";
 
 export function CreateHousePage() {
   const navigate = useNavigate();
   const [houseName, setHouseName] = useState("");
   const [hostName, setHostName] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  const canSubmit = houseName.trim().length > 0 && hostName.trim().length > 0;
+  const canSubmit = houseName.trim().length > 0 && hostName.trim().length > 0 && !submitting;
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit) return;
-    const house = createHouse(houseName.trim(), hostName.trim());
-    navigate(`/house/${house.id}/invite`, { replace: true });
+    setSubmitting(true);
+    try {
+      const { house, member } = await createHouse(houseName.trim(), hostName.trim());
+      rememberHouse(house.id);
+      setActiveMemberId(house.id, member.id);
+      navigate(`/house/${house.id}/invite`, { replace: true });
+    } catch {
+      toast.error("No se pudo crear la casa. Comprueba tu conexión e inténtalo de nuevo.");
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -47,7 +58,7 @@ export function CreateHousePage() {
             <Input id="host-name" placeholder="Ana" value={hostName} onChange={(e) => setHostName(e.target.value)} />
           </div>
           <Button type="submit" size="lg" className="mt-1 rounded-xl" disabled={!canSubmit}>
-            Crear casa
+            {submitting ? "Creando…" : "Crear casa"}
           </Button>
         </form>
 

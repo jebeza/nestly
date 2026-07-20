@@ -9,7 +9,7 @@ import { TaskCard } from "@/components/house/TaskCard";
 import { TaskFormSheet } from "./TaskFormSheet";
 import { useHouseContext } from "./context";
 import type { Task } from "@/lib/house/types";
-import type { NewTaskInput } from "@/lib/house/storage";
+import type { NewTaskInput } from "@/lib/house/remote";
 
 export function TasksPage() {
   const { code } = useHouseContext();

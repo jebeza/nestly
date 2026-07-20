@@ -1,40 +1,173 @@
-import { useCallback, useSyncExternalStore } from "react";
-import * as storage from "./storage";
-import type { NewTaskInput } from "./storage";
-import type { Task } from "./types";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
+import { supabase } from "@/lib/supabase/client";
+import * as remote from "./remote";
+import type { NewTaskInput } from "./remote";
+import * as local from "./localDevice";
+import {
+  completionFromRow,
+  houseFromRow,
+  memberFromRow,
+  redemptionFromRow,
+  rewardFromRow,
+  taskFromRow,
+  zoneFromRow,
+  type HouseRow,
+  type MemberRow,
+  type RedemptionRow,
+  type RewardRow,
+  type TaskCompletionRow,
+  type TaskRow,
+  type ZoneRow,
+} from "./db";
+import type { House, Member, Redemption, Reward, Task, TaskCompletion, Zone } from "./types";
 
-function subscribe(onChange: () => void) {
-  window.addEventListener("storage", onChange);
-  window.addEventListener("nestly:storage", onChange);
-  return () => {
-    window.removeEventListener("storage", onChange);
-    window.removeEventListener("nestly:storage", onChange);
-  };
+// ─── Generic realtime list: fetch once, then keep in sync via Supabase's
+// postgres_changes stream. Every house-scoped table (members/zones/tasks/
+// completions/rewards/redemptions) follows this exact same shape. ─────────
+
+function useRealtimeRows<Row extends { id: string }, T extends { id: string }>(
+  table: string,
+  code: string | undefined,
+  fromRow: (row: Row) => T,
+): { rows: T[]; loading: boolean } {
+  const [rows, setRows] = useState<T[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!code) {
+      setRows([]);
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoading(true);
+
+    supabase
+      .from(table)
+      .select("*")
+      .eq("house_id", code)
+      .then(({ data }) => {
+        if (cancelled) return;
+        setRows(((data ?? []) as Row[]).map(fromRow));
+        setLoading(false);
+      });
+
+    const channel = supabase
+      .channel(`${table}:${code}:${crypto.randomUUID()}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table, filter: `house_id=eq.${code}` },
+        (payload: RealtimePostgresChangesPayload<Row>) => {
+          setRows((prev) => {
+            if (payload.eventType === "DELETE") {
+              const oldId = (payload.old as Partial<Row>).id;
+              return prev.filter((r) => r.id !== oldId);
+            }
+            const next = fromRow(payload.new as Row);
+            const exists = prev.some((r) => r.id === next.id);
+            return exists ? prev.map((r) => (r.id === next.id ? next : r)) : [...prev, next];
+          });
+        },
+      )
+      .subscribe();
+
+    return () => {
+      cancelled = true;
+      supabase.removeChannel(channel);
+    };
+  }, [table, code, fromRow]);
+
+  return { rows, loading };
 }
 
+// ─── Houses ──────────────────────────────────────────────────────────────
+
+/** "Tus casas": houses this device has created/joined before, per the local bookmark list. */
 export function useHouses() {
-  return useSyncExternalStore(subscribe, storage.listHouses);
+  const knownCodes = useSyncExternalStore(local.subscribeLocalDevice, local.listKnownHouseCodes);
+  const [houses, setHouses] = useState<House[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    remote.getHousesByCodes(knownCodes).then((result) => {
+      if (!cancelled) {
+        setHouses(result);
+        setLoading(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [knownCodes]);
+
+  return { houses, loading };
 }
 
-export function useHouse(code: string | undefined) {
-  return useSyncExternalStore(subscribe, () => (code ? storage.getHouse(code) : undefined));
+/** undefined while loading, null if it doesn't exist, otherwise the house. */
+export function useHouse(code: string | undefined): House | null | undefined {
+  const [house, setHouse] = useState<House | null | undefined>(undefined);
+
+  useEffect(() => {
+    if (!code) {
+      setHouse(null);
+      return;
+    }
+
+    let cancelled = false;
+    setHouse(undefined);
+    remote.getHouse(code).then((result) => {
+      if (!cancelled) setHouse(result);
+    });
+
+    const channel = supabase
+      .channel(`houses:${code}:${crypto.randomUUID()}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "houses", filter: `id=eq.${code}` },
+        (payload: RealtimePostgresChangesPayload<HouseRow>) => {
+          setHouse(payload.eventType === "DELETE" ? null : houseFromRow(payload.new as HouseRow));
+        },
+      )
+      .subscribe();
+
+    return () => {
+      cancelled = true;
+      supabase.removeChannel(channel);
+    };
+  }, [code]);
+
+  return house;
 }
 
 // ─── Members & active profile ───────────────────────────────────────────
 
 export function useMembers(code: string | undefined) {
-  const members = useSyncExternalStore(subscribe, () => (code ? storage.listMembers(code) : []));
+  const { rows: members, loading } = useRealtimeRows<MemberRow, Member>("members", code, memberFromRow);
 
-  const add = useCallback((name: string) => (code ? storage.addMember(code, name) : undefined), [code]);
-  const remove = useCallback((memberId: string) => code && storage.removeMember(code, memberId), [code]);
+  const add = useCallback((name: string) => (code ? remote.addMember(code, name) : Promise.resolve(undefined)), [code]);
+  const remove = useCallback((memberId: string) => (code ? remote.removeMember(code, memberId) : Promise.resolve()), [code]);
 
-  return { members, add, remove };
+  return { members, loading, add, remove };
 }
 
 export function useActiveMember(code: string | undefined) {
-  const member = useSyncExternalStore(subscribe, () => (code ? storage.getActiveMember(code) : undefined));
-  const switchTo = useCallback((memberId: string) => code && storage.setActiveMemberId(code, memberId), [code]);
-  const exit = useCallback(() => code && storage.clearActiveMemberId(code), [code]);
+  const { members } = useMembers(code);
+  const activeMemberId = useSyncExternalStore(local.subscribeLocalDevice, () => (code ? local.getActiveMemberId(code) : undefined));
+  const member = members.find((m) => m.id === activeMemberId);
+
+  const switchTo = useCallback(
+    (memberId: string) => {
+      if (code) local.setActiveMemberId(code, memberId);
+    },
+    [code],
+  );
+  const exit = useCallback(() => {
+    if (code) local.clearActiveMemberId(code);
+  }, [code]);
 
   return [member, switchTo, exit] as const;
 }
@@ -42,53 +175,56 @@ export function useActiveMember(code: string | undefined) {
 // ─── Zones ───────────────────────────────────────────────────────────────
 
 export function useZones(code: string | undefined) {
-  const zones = useSyncExternalStore(subscribe, () => (code ? storage.listZones(code) : []));
+  const { rows: zones, loading } = useRealtimeRows<ZoneRow, Zone>("zones", code, zoneFromRow);
 
   const add = useCallback(
-    (input: Parameters<typeof storage.addZone>[1]) => (code ? storage.addZone(code, input) : undefined),
+    (input: Parameters<typeof remote.addZone>[1]) => (code ? remote.addZone(code, input) : Promise.resolve(undefined)),
     [code],
   );
   const update = useCallback(
-    (zoneId: string, patch: Parameters<typeof storage.updateZone>[2]) => code && storage.updateZone(code, zoneId, patch),
+    (zoneId: string, patch: Parameters<typeof remote.updateZone>[2]) => (code ? remote.updateZone(code, zoneId, patch) : Promise.resolve()),
     [code],
   );
-  const remove = useCallback((zoneId: string) => (code ? storage.removeZone(code, zoneId) : false), [code]);
+  const remove = useCallback((zoneId: string) => (code ? remote.removeZone(code, zoneId) : Promise.resolve(false)), [code]);
 
-  return { zones, add, update, remove };
+  return { zones, loading, add, update, remove };
 }
 
 // ─── Tasks ───────────────────────────────────────────────────────────────
 
 export function useTasks(code: string | undefined) {
-  const tasks = useSyncExternalStore(subscribe, () => (code ? storage.listTasks(code) : []));
+  const { rows: tasks, loading } = useRealtimeRows<TaskRow, Task>("tasks", code, taskFromRow);
 
-  const add = useCallback((input: NewTaskInput) => (code ? storage.addTask(code, input) : undefined), [code]);
-  const update = useCallback((taskId: string, patch: Partial<Task>) => code && storage.updateTask(code, taskId, patch), [code]);
-  const remove = useCallback((taskId: string) => code && storage.removeTask(code, taskId), [code]);
-  const toggle = useCallback((taskId: string) => code && storage.toggleTaskCompletion(code, taskId), [code]);
+  const add = useCallback((input: NewTaskInput) => (code ? remote.addTask(code, input) : Promise.resolve(undefined)), [code]);
+  const update = useCallback(
+    (taskId: string, patch: Partial<Task>) => (code ? remote.updateTask(code, taskId, patch) : Promise.resolve()),
+    [code],
+  );
+  const remove = useCallback((taskId: string) => (code ? remote.removeTask(code, taskId) : Promise.resolve()), [code]);
+  const toggle = useCallback((taskId: string) => (code ? remote.toggleTaskCompletion(code, taskId) : Promise.resolve()), [code]);
 
-  return { tasks, add, update, remove, toggle };
+  return { tasks, loading, add, update, remove, toggle };
 }
 
 export function useCompletions(code: string | undefined) {
-  return useSyncExternalStore(subscribe, () => (code ? storage.listCompletions(code) : []));
+  return useRealtimeRows<TaskCompletionRow, TaskCompletion>("task_completions", code, completionFromRow).rows;
 }
 
 // ─── Rewards & redemptions ───────────────────────────────────────────────
 
 export function useRewards(code: string | undefined) {
-  const rewards = useSyncExternalStore(subscribe, () => (code ? storage.listRewards(code) : []));
+  const { rows: rewards, loading } = useRealtimeRows<RewardRow, Reward>("rewards", code, rewardFromRow);
 
   const add = useCallback(
-    (input: Parameters<typeof storage.addReward>[1]) => (code ? storage.addReward(code, input) : undefined),
+    (input: Parameters<typeof remote.addReward>[1]) => (code ? remote.addReward(code, input) : Promise.resolve(undefined)),
     [code],
   );
-  const remove = useCallback((rewardId: string) => code && storage.removeReward(code, rewardId), [code]);
-  const redeem = useCallback((rewardId: string) => (code ? storage.redeemReward(code, rewardId) : null), [code]);
+  const remove = useCallback((rewardId: string) => (code ? remote.removeReward(code, rewardId) : Promise.resolve()), [code]);
+  const redeem = useCallback((rewardId: string) => (code ? remote.redeemReward(code, rewardId) : Promise.resolve(null)), [code]);
 
-  return { rewards, add, remove, redeem };
+  return { rewards, loading, add, remove, redeem };
 }
 
 export function useRedemptions(code: string | undefined) {
-  return useSyncExternalStore(subscribe, () => (code ? storage.listRedemptions(code) : []));
+  return useRealtimeRows<RedemptionRow, Redemption>("redemptions", code, redemptionFromRow).rows;
 }
