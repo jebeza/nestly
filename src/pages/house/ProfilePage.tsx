@@ -1,11 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { ChevronRight, Gift, LogOut, Repeat, UserPlus } from "lucide-react";
+import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { MemberAvatar } from "@/components/house/MemberAvatar";
 import { useCompletions, useMembers, useRedemptions, useActiveMember } from "@/lib/house/useHouse";
 import { levelForPoints, memberPoints, memberStreak } from "@/lib/house/stats";
 import { forgetHouse } from "@/lib/house/localDevice";
+import { getPushSubscription, isPushSupported, subscribeToPush, unsubscribeFromPush } from "@/lib/push/subscribe";
 import { useHouseContext } from "./context";
 
 export function ProfilePage() {
@@ -16,6 +18,30 @@ export function ProfilePage() {
   const redemptions = useRedemptions(code);
   const navigate = useNavigate();
   const [remindersOn, setRemindersOn] = useState(false);
+  const [remindersBusy, setRemindersBusy] = useState(false);
+
+  useEffect(() => {
+    getPushSubscription().then((sub) => setRemindersOn(!!sub));
+  }, []);
+
+  async function handleRemindersToggle(next: boolean) {
+    setRemindersBusy(true);
+    try {
+      if (next) {
+        await subscribeToPush(code, activeMember.id);
+        setRemindersOn(true);
+        toast.success("Te avisaremos cada mañana de las tareas que tengas pendientes.");
+      } else {
+        await unsubscribeFromPush();
+        setRemindersOn(false);
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error(err instanceof Error ? err.message : "No se pudo cambiar los avisos.");
+    } finally {
+      setRemindersBusy(false);
+    }
+  }
 
   const { available } = useMemo(
     () => memberPoints(completions, redemptions, activeMember.id),
@@ -94,9 +120,15 @@ export function ProfilePage() {
         <div className="flex items-center gap-3 px-5 py-4 border-t border-border">
           <span className="flex-1 min-w-0">
             <span className="block text-sm text-foreground">Avisos de tareas pendientes</span>
-            <span className="block text-xs text-muted-foreground mt-0.5">Un aviso al día (próximamente)</span>
+            <span className="block text-xs text-muted-foreground mt-0.5">
+              {isPushSupported() ? "Un aviso cada mañana con lo que tengas para hoy" : "Tu navegador no soporta notificaciones"}
+            </span>
           </span>
-          <Switch checked={remindersOn} onCheckedChange={setRemindersOn} />
+          <Switch
+            checked={remindersOn}
+            onCheckedChange={handleRemindersToggle}
+            disabled={remindersBusy || !isPushSupported()}
+          />
         </div>
       </div>
 

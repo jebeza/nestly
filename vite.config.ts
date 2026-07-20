@@ -35,8 +35,15 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico'],
+      // injectManifest (a custom src/sw.ts merged with the precache list),
+      // instead of Workbox's fully-generated service worker, so we can add
+      // our own push/notificationclick listeners for task reminders.
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
       devOptions: {
         enabled: true,
+        type: 'module',
       },
       manifest: {
         name: 'Nestly — Tareas del hogar',
@@ -54,7 +61,7 @@ export default defineConfig({
           { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: {
+      injectManifest: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
       },
     }),
