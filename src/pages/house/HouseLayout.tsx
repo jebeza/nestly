@@ -1,6 +1,8 @@
+import { useEffect } from "react";
 import { useParams, Navigate, Outlet, NavLink, Link } from "react-router";
 import { Home, ListChecks, LayoutGrid, Gift, BarChart3, User, Share2, CalendarDays } from "lucide-react";
 import { useHouse, useActiveMember } from "@/lib/house/useHouse";
+import { ensureHouseAccess } from "@/lib/house/remote";
 import { normalizeHouseCode } from "@/lib/house/id";
 import { ChooseProfileScreen } from "./ChooseProfileScreen";
 
@@ -23,6 +25,14 @@ export function HouseLayout() {
   const code = normalizeHouseCode(rawCode ?? "");
   const house = useHouse(code); // undefined = loading, null = not found, House = found
   const [activeMember] = useActiveMember(code);
+
+  useEffect(() => {
+    if (!house) return;
+    // Idempotent — safe to call every time this house is opened, and
+    // re-establishes access for devices with a stale local "already in
+    // this house" record (see ensureHouseAccess's own comment).
+    ensureHouseAccess(code).catch((err) => console.error("No se pudo confirmar el acceso a la casa:", err));
+  }, [house, code]);
 
   if (house === undefined) {
     return (

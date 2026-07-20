@@ -48,6 +48,20 @@ export async function getHousesByCodes(codes: string[]): Promise<House[]> {
   return (data as HouseRow[]).map(houseFromRow);
 }
 
+/**
+ * Grants this device's session access to a house it already knows the code
+ * of, idempotently. Called defensively whenever a house is opened — not
+ * just from the join flow — so a device with a stale local "I'm already in
+ * this house" record (e.g. from before house_access existed, or if it was
+ * somehow lost) gets it re-established instead of failing RLS on the next
+ * write with no clear way to recover.
+ */
+export async function ensureHouseAccess(code: string): Promise<void> {
+  await ensureAnonSession();
+  const { error } = await supabase.rpc("join_house", { p_id: code });
+  if (error) throw error;
+}
+
 async function seedDefaultZones(houseId: string) {
   const rows = DEFAULT_ZONES.map((z) => ({ house_id: houseId, name: z.name, icon: z.icon, color: z.color }));
   await supabase.from("zones").insert(rows);
