@@ -11,17 +11,19 @@ import {
   memberFromRow,
   redemptionFromRow,
   rewardFromRow,
+  shoppingItemFromRow,
   taskFromRow,
   zoneFromRow,
   type HouseRow,
   type MemberRow,
   type RedemptionRow,
   type RewardRow,
+  type ShoppingItemRow,
   type TaskCompletionRow,
   type TaskRow,
   type ZoneRow,
 } from "./db";
-import type { House, Member, Redemption, Reward, Task, TaskCompletion, TaskFrequency, Zone } from "./types";
+import type { House, Member, Redemption, Reward, ShoppingItem, Task, TaskCompletion, TaskFrequency, Zone } from "./types";
 
 export interface NewTaskInput {
   zoneId: string;
@@ -160,6 +162,50 @@ export async function removeZone(code: string, zoneId: string): Promise<boolean>
   const { error } = await supabase.from("zones").delete().eq("id", zoneId).eq("house_id", code);
   if (error) throw error;
   return true;
+}
+
+// ─── Shopping list ───────────────────────────────────────────────────────
+// Deliberately separate from zones/tasks — a running to-do list, not a
+// scheduled chore.
+
+export async function listShoppingItems(code: string): Promise<ShoppingItem[]> {
+  const { data, error } = await supabase.from("shopping_items").select("*").eq("house_id", code).order("created_at");
+  if (error || !data) return [];
+  return (data as ShoppingItemRow[]).map(shoppingItemFromRow);
+}
+
+export async function addShoppingItem(code: string, text: string): Promise<ShoppingItem> {
+  const addedBy = getActiveMemberId(code) ?? null;
+  const { data, error } = await supabase
+    .from("shopping_items")
+    .insert({ house_id: code, text, added_by: addedBy })
+    .select()
+    .single();
+  if (error || !data) throw error ?? new Error("No se pudo añadir a la lista");
+  return shoppingItemFromRow(data as ShoppingItemRow);
+}
+
+export async function setShoppingItemChecked(code: string, itemId: string, checked: boolean): Promise<void> {
+  const { error } = await supabase
+    .from("shopping_items")
+    .update({
+      checked,
+      checked_by: checked ? (getActiveMemberId(code) ?? null) : null,
+      checked_at: checked ? new Date().toISOString() : null,
+    })
+    .eq("id", itemId)
+    .eq("house_id", code);
+  if (error) throw error;
+}
+
+export async function removeShoppingItem(code: string, itemId: string): Promise<void> {
+  const { error } = await supabase.from("shopping_items").delete().eq("id", itemId).eq("house_id", code);
+  if (error) throw error;
+}
+
+export async function clearCheckedShoppingItems(code: string): Promise<void> {
+  const { error } = await supabase.from("shopping_items").delete().eq("house_id", code).eq("checked", true);
+  if (error) throw error;
 }
 
 // ─── Tasks ───────────────────────────────────────────────────────────────

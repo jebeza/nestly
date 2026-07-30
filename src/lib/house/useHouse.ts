@@ -10,17 +10,19 @@ import {
   memberFromRow,
   redemptionFromRow,
   rewardFromRow,
+  shoppingItemFromRow,
   taskFromRow,
   zoneFromRow,
   type HouseRow,
   type MemberRow,
   type RedemptionRow,
   type RewardRow,
+  type ShoppingItemRow,
   type TaskCompletionRow,
   type TaskRow,
   type ZoneRow,
 } from "./db";
-import type { House, Member, Redemption, Reward, Task, TaskCompletion, Zone } from "./types";
+import type { House, Member, Redemption, Reward, ShoppingItem, Task, TaskCompletion, Zone } from "./types";
 
 // ─── Generic realtime list: fetch once, then keep in sync via Supabase's
 // postgres_changes stream. Every house-scoped table (members/zones/tasks/
@@ -188,6 +190,22 @@ export function useZones(code: string | undefined) {
   const remove = useCallback((zoneId: string) => (code ? remote.removeZone(code, zoneId) : Promise.resolve(false)), [code]);
 
   return { zones, loading, add, update, remove };
+}
+
+// ─── Shopping list ───────────────────────────────────────────────────────
+
+export function useShoppingItems(code: string | undefined) {
+  const { rows: items, loading } = useRealtimeRows<ShoppingItemRow, ShoppingItem>("shopping_items", code, shoppingItemFromRow);
+
+  const add = useCallback((text: string) => (code ? remote.addShoppingItem(code, text) : Promise.resolve(undefined)), [code]);
+  const setChecked = useCallback(
+    (itemId: string, checked: boolean) => (code ? remote.setShoppingItemChecked(code, itemId, checked) : Promise.resolve()),
+    [code],
+  );
+  const remove = useCallback((itemId: string) => (code ? remote.removeShoppingItem(code, itemId) : Promise.resolve()), [code]);
+  const clearChecked = useCallback(() => (code ? remote.clearCheckedShoppingItems(code) : Promise.resolve()), [code]);
+
+  return { items, loading, add, setChecked, remove, clearChecked };
 }
 
 // ─── Tasks ───────────────────────────────────────────────────────────────

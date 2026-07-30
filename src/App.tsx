@@ -10,6 +10,7 @@ import { JoinByLinkPage } from "@/pages/join/JoinByLinkPage";
 import { HouseLayout } from "@/pages/house/HouseLayout";
 import { TasksPage } from "@/pages/house/TasksPage";
 import { CalendarPage } from "@/pages/house/CalendarPage";
+import { ShoppingListPage } from "@/pages/house/ShoppingListPage";
 import { ZonesPage } from "@/pages/house/ZonesPage";
 import { RewardsPage } from "@/pages/house/RewardsPage";
 import { DataPage } from "@/pages/house/DataPage";
@@ -42,6 +43,7 @@ export default function App() {
         <Route path="/join/:code" element={<JoinByLinkPage />} />
         <Route path="/house/:code" element={<HouseLayout />}>
           <Route index element={<TasksPage />} />
+          <Route path="shopping" element={<ShoppingListPage />} />
           <Route path="calendar" element={<CalendarPage />} />
           <Route path="zones" element={<ZonesPage />} />
           <Route path="rewards" element={<RewardsPage />} />

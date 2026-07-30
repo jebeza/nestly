@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useParams, Navigate, Outlet, NavLink, Link } from "react-router";
-import { Home, ListChecks, LayoutGrid, Gift, BarChart3, User, Share2, CalendarDays } from "lucide-react";
+import { Home, ListChecks, ShoppingCart, LayoutGrid, Gift, BarChart3, User, Share2, CalendarDays } from "lucide-react";
 import { useHouse, useActiveMember } from "@/lib/house/useHouse";
 import { ensureHouseAccess } from "@/lib/house/remote";
 import { normalizeHouseCode } from "@/lib/house/id";
@@ -8,6 +8,7 @@ import { ChooseProfileScreen } from "./ChooseProfileScreen";
 
 const NAV_ITEMS = (code: string) => [
   { to: `/house/${code}`, end: true, icon: ListChecks, label: "Tareas" },
+  { to: `/house/${code}/shopping`, end: false, icon: ShoppingCart, label: "Compra" },
   { to: `/house/${code}/calendar`, end: false, icon: CalendarDays, label: "Calendario" },
   { to: `/house/${code}/zones`, end: false, icon: LayoutGrid, label: "Zonas" },
   { to: `/house/${code}/rewards`, end: false, icon: Gift, label: "Premios" },
@@ -15,9 +16,8 @@ const NAV_ITEMS = (code: string) => [
   { to: `/house/${code}/profile`, end: false, icon: User, label: "Perfil" },
 ];
 
-// Bottom nav on mobile keeps the 5 tasks-first items so it isn't cramped;
-// the calendar lives behind the header icon there. Desktop's sidebar has
-// room for all six.
+// Bottom nav on mobile drops Calendario (it lives behind the header icon
+// there instead) so it isn't too cramped with the new Compra item.
 const MOBILE_NAV_ITEMS = (code: string) => NAV_ITEMS(code).filter((item) => item.label !== "Calendario");
 
 export function HouseLayout() {

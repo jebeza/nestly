@@ -19,7 +19,6 @@ export function ProfilePage() {
   const completions = useCompletions(code);
   const redemptions = useRedemptions(code);
   const navigate = useNavigate();
-  const [remindersOn, setRemindersOn] = useState(false);
   const [darkMode, setDarkMode] = useState(() => getTheme() === "dark");
   const [deletingHouse, setDeletingHouse] = useState(false);
 
@@ -128,13 +127,6 @@ export function ProfilePage() {
             <ChevronRight className="w-4 h-4 text-muted-foreground flex-shrink-0" />
           </button>
         ))}
-        <div className="flex items-center gap-3 px-5 py-4 border-t border-border">
-          <span className="flex-1 min-w-0">
-            <span className="block text-sm text-foreground">Avisos de tareas pendientes</span>
-            <span className="block text-xs text-muted-foreground mt-0.5">Un aviso al día (próximamente)</span>
-          </span>
-          <Switch checked={remindersOn} onCheckedChange={setRemindersOn} />
-        </div>
         <div className="flex items-center gap-3 px-5 py-4 border-t border-border">
           <Moon className="w-4 h-4 text-muted-foreground flex-shrink-0" />
           <span className="flex-1 min-w-0">

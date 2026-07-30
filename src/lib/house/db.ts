@@ -1,4 +1,4 @@
-import type { House, Member, Redemption, Reward, Task, TaskCompletion, TaskFrequency, Zone } from "./types";
+import type { House, Member, Redemption, Reward, ShoppingItem, Task, TaskCompletion, TaskFrequency, Zone } from "./types";
 
 // Postgres/Supabase rows use snake_case; the rest of the app uses camelCase
 // types (see types.ts). These map between the two so the DB shape never
@@ -54,6 +54,17 @@ export interface TaskCompletionRow {
   previous_rotation_index: number | null;
   previous_rotation_progress: number | null;
   completed_at: string;
+}
+
+export interface ShoppingItemRow {
+  id: string;
+  house_id: string;
+  text: string;
+  checked: boolean;
+  added_by: string | null;
+  checked_by: string | null;
+  created_at: string;
+  checked_at: string | null;
 }
 
 export interface RewardRow {
@@ -115,6 +126,18 @@ export function completionFromRow(row: TaskCompletionRow): TaskCompletion {
     memberId: row.member_id ?? undefined,
     points: row.points,
     completedAt: Date.parse(row.completed_at),
+  };
+}
+
+export function shoppingItemFromRow(row: ShoppingItemRow): ShoppingItem {
+  return {
+    id: row.id,
+    text: row.text,
+    checked: row.checked,
+    addedBy: row.added_by ?? undefined,
+    checkedBy: row.checked_by ?? undefined,
+    createdAt: Date.parse(row.created_at),
+    checkedAt: row.checked_at ? Date.parse(row.checked_at) : undefined,
   };
 }
 

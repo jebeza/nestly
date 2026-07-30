@@ -53,6 +53,16 @@ export interface TaskCompletion {
   completedAt: number;
 }
 
+export interface ShoppingItem {
+  id: string;
+  text: string;
+  checked: boolean;
+  addedBy?: string;
+  checkedBy?: string;
+  createdAt: number;
+  checkedAt?: number;
+}
+
 export interface Reward {
   id: string;
   icon: string;
