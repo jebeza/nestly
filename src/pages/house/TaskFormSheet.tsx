@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MemberAvatar } from "@/components/house/MemberAvatar";
+import { todayISO } from "@/lib/house/recurrence";
 import { cn } from "@/lib/utils";
 import type { NewTaskInput } from "@/lib/house/remote";
 import type { Member, Task, TaskFrequency, Zone } from "@/lib/house/types";
@@ -42,6 +43,7 @@ export function TaskFormSheet({
   const [points, setPoints] = useState("10");
   const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [rotationEvery, setRotationEvery] = useState("1");
+  const [dueDate, setDueDate] = useState(todayISO());
 
   useEffect(() => {
     if (!open) return;
@@ -52,6 +54,7 @@ export function TaskFormSheet({
     setPoints(String(task?.points ?? 10));
     setAssigneeIds(task?.assigneeIds ?? []);
     setRotationEvery(String(task?.rotationEvery ?? 1));
+    setDueDate(task?.dueDate ?? todayISO());
   }, [open, task, defaultZoneId, zones]);
 
   function toggleAssignee(memberId: string) {
@@ -78,6 +81,7 @@ export function TaskFormSheet({
       points: Math.max(0, Number(points) || 0),
       assigneeIds,
       rotationEvery: assigneeIds.length > 1 ? Math.max(1, Number(rotationEvery) || 1) : undefined,
+      dueDate,
     });
     onOpenChange(false);
   }
@@ -138,6 +142,11 @@ export function TaskFormSheet({
               />
             </div>
           )}
+
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="task-due-date">{isRecurring ? "Empieza el" : "Fecha"}</Label>
+            <Input id="task-due-date" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="w-44" />
+          </div>
 
           {isRecurring ? (
             <>

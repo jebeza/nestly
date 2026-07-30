@@ -3,10 +3,8 @@ import { useNavigate, useParams, useSearchParams, Link } from "react-router";
 import { Home } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { getHouse, joinHouse } from "@/lib/house/remote";
-import { getActiveMemberId, rememberHouse, setActiveMemberId } from "@/lib/house/localDevice";
+import { getActiveMemberId, rememberHouse } from "@/lib/house/localDevice";
 import { normalizeHouseCode } from "@/lib/house/id";
 
 export function JoinByLinkPage() {
@@ -15,7 +13,6 @@ export function JoinByLinkPage() {
   const navigate = useNavigate();
   const code = normalizeHouseCode(rawCode ?? "");
   const houseNameHint = searchParams.get("name")?.trim() || "Esta casa";
-  const [memberName, setMemberName] = useState("");
   const [houseName, setHouseName] = useState(houseNameHint);
   const [submitting, setSubmitting] = useState(false);
 
@@ -43,14 +40,16 @@ export function JoinByLinkPage() {
     );
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!memberName.trim() || submitting) return;
+  // No name field here on purpose: this only grants the device access to
+  // the house. Who you are within it — an existing profile or a brand new
+  // one — gets picked next, on ChooseProfileScreen (via HouseLayout), so a
+  // returning person isn't forced into creating a duplicate profile.
+  async function handleSubmit() {
+    if (submitting) return;
     setSubmitting(true);
     try {
-      const { house, member } = await joinHouse(code, houseName, memberName.trim());
+      const house = await joinHouse(code, houseName);
       rememberHouse(house.id);
-      setActiveMemberId(house.id, member.id);
       navigate(`/house/${code}`, { replace: true });
     } catch {
       toast.error("No se pudo entrar en la casa. Comprueba tu conexión e inténtalo de nuevo.");
@@ -69,21 +68,14 @@ export function JoinByLinkPage() {
           <p className="text-sm text-muted-foreground mt-1 text-center">Código {code}</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="bg-card border border-border rounded-3xl p-6 flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="member-name">Tu nombre</Label>
-            <Input
-              id="member-name"
-              placeholder="Carlos"
-              value={memberName}
-              onChange={(e) => setMemberName(e.target.value)}
-              autoFocus
-            />
-          </div>
-          <Button type="submit" size="lg" className="rounded-xl" disabled={!memberName.trim() || submitting}>
-            {submitting ? "Entrando…" : "Unirme"}
+        <div className="bg-card border border-border rounded-3xl p-6 flex flex-col gap-4">
+          <p className="text-sm text-muted-foreground text-center">
+            En el siguiente paso eliges tu perfil, o creas uno nuevo si no estabas ya en esta casa.
+          </p>
+          <Button onClick={handleSubmit} size="lg" className="rounded-xl" disabled={submitting}>
+            {submitting ? "Entrando…" : "Unirme a esta casa"}
           </Button>
-        </form>
+        </div>
 
         <Link to="/start" className="block mt-4 text-sm text-muted-foreground hover:text-foreground transition-colors text-center">
           ← Volver

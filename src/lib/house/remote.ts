@@ -32,6 +32,8 @@ export interface NewTaskInput {
   assigneeIds?: string[];
   /** How many completions each person in the rotation does before the turn passes on. Default 1. */
   rotationEvery?: number;
+  /** ISO yyyy-MM-dd. Defaults to today — for "once" tasks this is the due date, for recurring ones the first occurrence. */
+  dueDate?: string;
 }
 
 // ─── Houses ──────────────────────────────────────────────────────────────
@@ -62,6 +64,12 @@ export async function ensureHouseAccess(code: string): Promise<void> {
   if (error) throw error;
 }
 
+/** Deletes the house for everyone — cascades to its zones, tasks, members, rewards and history. Irreversible. */
+export async function deleteHouse(code: string): Promise<void> {
+  const { error } = await supabase.from("houses").delete().eq("id", code);
+  if (error) throw error;
+}
+
 async function seedDefaultZones(houseId: string) {
   const rows = DEFAULT_ZONES.map((z) => ({ house_id: houseId, name: z.name, icon: z.icon, color: z.color }));
   await supabase.from("zones").insert(rows);
@@ -84,23 +92,27 @@ export async function createHouse(name: string, hostName: string): Promise<{ hou
   return { house: { id: code, name, createdAt: Date.now() }, member };
 }
 
-/** Joins an existing house, or creates its shell if this is the first device to open the invite. */
-export async function joinHouse(code: string, houseNameHint: string, memberName: string): Promise<{ house: House; member: Member }> {
+/**
+ * Grants this device access to a house by code, creating its shell if this
+ * is the first device to ever open the invite. Deliberately doesn't create
+ * a member — the person picks or creates their own profile afterwards (see
+ * ChooseProfileScreen), so a returning person doesn't end up with a
+ * duplicate "new" profile alongside the one they already had.
+ */
+export async function joinHouse(code: string, houseNameHint: string): Promise<House> {
   await ensureAnonSession();
 
-  let house = await getHouse(code);
+  const house = await getHouse(code);
   if (!house) {
     const { error } = await supabase.rpc("create_house", { p_id: code, p_name: houseNameHint });
     if (error) throw error;
     await seedDefaultZones(code);
-    house = { id: code, name: houseNameHint, createdAt: Date.now() };
-  } else {
-    const { error } = await supabase.rpc("join_house", { p_id: code });
-    if (error) throw error;
+    return { id: code, name: houseNameHint, createdAt: Date.now() };
   }
 
-  const member = await addMember(code, memberName);
-  return { house, member };
+  const { error } = await supabase.rpc("join_house", { p_id: code });
+  if (error) throw error;
+  return house;
 }
 
 // ─── Members ─────────────────────────────────────────────────────────────
@@ -175,7 +187,7 @@ export async function addTask(code: string, input: NewTaskInput): Promise<Task> 
     rotation_index: 0,
     rotation_every: Math.max(1, input.rotationEvery ?? 1),
     rotation_progress: 0,
-    due_date: todayISO(),
+    due_date: input.dueDate ?? todayISO(),
     done: false,
   };
   const { data, error } = await supabase.from("tasks").insert(row).select().single();
@@ -212,6 +224,11 @@ async function logCompletion(code: string, task: Task) {
     zone_id: task.zoneId,
     member_id: currentAssigneeId(task) ?? getActiveMemberId(code) ?? null,
     points: task.points,
+    // Snapshot of the schedule/rotation right before this completion, so
+    // undoCompletion() can restore it exactly rather than guessing.
+    previous_due_date: task.dueDate,
+    previous_rotation_index: task.rotationIndex,
+    previous_rotation_progress: task.rotationProgress,
   });
 }
 
@@ -228,9 +245,12 @@ async function removeLastCompletion(code: string, taskId: string) {
 }
 
 /**
- * "once" tasks flip a persistent done flag, so the checkbox can be undone.
- * Recurring tasks have no undo: every tap logs a completion and pushes the
- * schedule forward from today (early completion is allowed on purpose).
+ * "once" tasks flip a persistent done flag, so tapping the checkbox again
+ * undoes it. Recurring tasks have no such toggle — a second tap would just
+ * complete the *next* occurrence too — every tap logs a completion and
+ * pushes the schedule forward from today (early completion is allowed on
+ * purpose). Undoing a specific recurring completion instead goes through
+ * undoCompletion() below, from the "Completadas hoy" list.
  */
 export async function toggleTaskCompletion(code: string, taskId: string): Promise<void> {
   const task = await getTask(code, taskId);
@@ -253,6 +273,32 @@ export async function toggleTaskCompletion(code: string, taskId: string): Promis
     dueDate: nextDueDate(task.frequency, task.intervalDays, new Date()),
     rotationIndex,
     rotationProgress,
+  });
+}
+
+/**
+ * Undoes a specific completion — removes the points it earned and restores
+ * the task's due date and rotation turn to whatever they were right before
+ * it, using the snapshot logCompletion() took at the time. Works for both
+ * "once" and recurring tasks; for "once" it also clears the done flag.
+ */
+export async function undoCompletion(code: string, completionId: string): Promise<void> {
+  const { data, error } = await supabase.from("task_completions").select("*").eq("id", completionId).eq("house_id", code).maybeSingle();
+  if (error) throw error;
+  if (!data) return;
+  const completion = data as TaskCompletionRow;
+
+  const { error: deleteError } = await supabase.from("task_completions").delete().eq("id", completionId);
+  if (deleteError) throw deleteError;
+
+  const task = await getTask(code, completion.task_id);
+  if (!task) return; // the task itself was deleted since — nothing left to restore
+
+  await updateTask(code, completion.task_id, {
+    dueDate: completion.previous_due_date ?? task.dueDate,
+    rotationIndex: completion.previous_rotation_index ?? 0,
+    rotationProgress: completion.previous_rotation_progress ?? 0,
+    ...(task.frequency === "once" ? { done: false } : {}),
   });
 }
 

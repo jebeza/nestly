@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { addMonths, format, isSameMonth, isToday, subMonths } from "date-fns";
 import { es } from "date-fns/locale";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { toast } from "sonner";
 import { useTasks, useZones, useMembers, useCompletions } from "@/lib/house/useHouse";
 import { buildMonthGrid, dayKey, projectOccurrences } from "@/lib/house/calendar";
 import { MemberAvatar } from "@/components/house/MemberAvatar";
@@ -11,11 +12,20 @@ import type { Task, TaskCompletion } from "@/lib/house/types";
 const WEEKDAY_LABELS = ["L", "M", "X", "J", "V", "S", "D"];
 
 export function CalendarPage() {
-  const { code } = useHouseContext();
+  const { code, activeMember } = useHouseContext();
   const { zones } = useZones(code);
   const { members } = useMembers(code);
   const { tasks, toggle } = useTasks(code);
   const completions = useCompletions(code);
+
+  async function handleToggle(taskId: string) {
+    try {
+      await toggle(taskId);
+    } catch (err) {
+      console.error(err);
+      toast.error("No se pudo actualizar la tarea. Inténtalo de nuevo.");
+    }
+  }
 
   const [monthAnchor, setMonthAnchor] = useState(() => new Date());
   const [selectedDay, setSelectedDay] = useState(() => new Date());
@@ -157,14 +167,17 @@ export function CalendarPage() {
                 const zone = zoneById.get(task.zoneId);
                 const assignee = assigneeId ? memberById.get(assigneeId) : undefined;
                 const assigneeIndex = assignee ? members.findIndex((m) => m.id === assignee.id) : 0;
+                const canComplete = !assigneeId || assigneeId === activeMember.id;
                 return (
                   <div
                     key={task.id}
                     className="flex items-center gap-3 p-3.5 rounded-2xl bg-card border border-border transition-colors hover:border-foreground/15"
                   >
                     <button
-                      onClick={() => toggle(task.id)}
-                      className="w-5 h-5 rounded-full border-2 border-muted-foreground/30 flex-shrink-0"
+                      onClick={() => handleToggle(task.id)}
+                      disabled={!canComplete}
+                      title={canComplete ? undefined : `Solo puede marcarla ${assignee?.name ?? "quien le toca"}`}
+                      className={`w-5 h-5 rounded-full border-2 border-muted-foreground/30 flex-shrink-0 ${!canComplete ? "opacity-40 cursor-not-allowed" : ""}`}
                       aria-label="Marcar tarea"
                     />
                     <div className="flex-1 min-w-0">

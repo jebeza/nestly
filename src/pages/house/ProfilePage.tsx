@@ -1,21 +1,58 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { ChevronRight, Gift, LogOut, Repeat, UserPlus } from "lucide-react";
+import { ChevronRight, Gift, LogOut, Moon, Repeat, Trash2, UserPlus } from "lucide-react";
+import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { MemberAvatar } from "@/components/house/MemberAvatar";
 import { useCompletions, useMembers, useRedemptions, useActiveMember } from "@/lib/house/useHouse";
 import { levelForPoints, memberPoints, memberStreak } from "@/lib/house/stats";
 import { forgetHouse } from "@/lib/house/localDevice";
+import { deleteHouse } from "@/lib/house/remote";
+import { getTheme, setTheme } from "@/lib/theme";
 import { useHouseContext } from "./context";
 
 export function ProfilePage() {
   const { code, house, activeMember } = useHouseContext();
-  const { members } = useMembers(code);
+  const { members, remove: removeMember } = useMembers(code);
   const [, , exitProfile] = useActiveMember(code);
   const completions = useCompletions(code);
   const redemptions = useRedemptions(code);
   const navigate = useNavigate();
   const [remindersOn, setRemindersOn] = useState(false);
+  const [darkMode, setDarkMode] = useState(() => getTheme() === "dark");
+  const [deletingHouse, setDeletingHouse] = useState(false);
+
+  function handleThemeToggle(next: boolean) {
+    setTheme(next ? "dark" : "light");
+    setDarkMode(next);
+  }
+
+  async function handleRemoveMember(memberId: string, name: string) {
+    if (!window.confirm(`¿Quitar a ${name} de la casa? Se perderá su historial de premios canjeados.`)) return;
+    try {
+      await removeMember(memberId);
+    } catch (err) {
+      console.error(err);
+      toast.error("No se pudo quitar a ese miembro. Inténtalo de nuevo.");
+    }
+  }
+
+  async function handleDeleteHouse() {
+    if (!window.confirm(`¿Eliminar "${house.name}" para siempre? Se borrarán sus tareas, zonas, premios e historial para todo el mundo. No se puede deshacer.`)) {
+      return;
+    }
+    setDeletingHouse(true);
+    try {
+      await deleteHouse(code);
+      forgetHouse(code);
+      navigate("/start", { replace: true });
+    } catch (err) {
+      console.error(err);
+      toast.error("No se pudo eliminar la casa. Inténtalo de nuevo.");
+      setDeletingHouse(false);
+    }
+  }
 
   const { available } = useMemo(
     () => memberPoints(completions, redemptions, activeMember.id),
@@ -98,14 +135,55 @@ export function ProfilePage() {
           </span>
           <Switch checked={remindersOn} onCheckedChange={setRemindersOn} />
         </div>
+        <div className="flex items-center gap-3 px-5 py-4 border-t border-border">
+          <Moon className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+          <span className="flex-1 min-w-0">
+            <span className="block text-sm text-foreground">Tema oscuro</span>
+          </span>
+          <Switch checked={darkMode} onCheckedChange={handleThemeToggle} />
+        </div>
+      </div>
+
+      <div className="bg-card border border-border rounded-2xl overflow-hidden mb-4">
+        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-widest px-5 pt-4 pb-2">Miembros de la casa</p>
+        {members.map((member, i) => (
+          <div key={member.id} className="flex items-center gap-3 px-5 py-3 border-t border-border first:border-t-0">
+            <MemberAvatar member={member} index={i} size="sm" />
+            <span className="flex-1 min-w-0 text-sm text-foreground truncate">
+              {member.name}
+              {member.id === activeMember.id && <span className="text-muted-foreground"> (tú)</span>}
+            </span>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button className="text-muted-foreground/60 hover:text-foreground transition-colors flex-shrink-0" aria-label="Más opciones">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => handleRemoveMember(member.id, member.name)} variant="destructive">
+                  <Trash2 className="w-3.5 h-3.5" /> Quitar de la casa
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        ))}
       </div>
 
       <button
         onClick={handleLeaveHouse}
-        className="w-full flex items-center justify-center gap-2 px-5 py-4 text-sm bg-card border border-border rounded-2xl text-destructive hover:bg-secondary transition-colors"
+        className="w-full flex items-center justify-center gap-2 px-5 py-4 text-sm bg-card border border-border rounded-2xl text-destructive hover:bg-secondary transition-colors mb-3"
       >
         <LogOut className="w-4 h-4" />
         Salir de "{house.name}"
+      </button>
+
+      <button
+        onClick={handleDeleteHouse}
+        disabled={deletingHouse}
+        className="w-full flex items-center justify-center gap-2 px-5 py-4 text-sm bg-destructive/10 border border-destructive/20 rounded-2xl text-destructive hover:bg-destructive/15 transition-colors disabled:opacity-60"
+      >
+        <Trash2 className="w-4 h-4" />
+        {deletingHouse ? "Eliminando…" : `Eliminar "${house.name}" para siempre`}
       </button>
     </div>
   );

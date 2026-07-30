@@ -50,6 +50,9 @@ export interface TaskCompletionRow {
   zone_id: string;
   member_id: string | null;
   points: number;
+  previous_due_date: string | null;
+  previous_rotation_index: number | null;
+  previous_rotation_progress: number | null;
   completed_at: string;
 }
 

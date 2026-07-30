@@ -9,6 +9,7 @@ export function TaskCard({
   zone,
   assignee,
   assigneeIndex,
+  canComplete = true,
   onToggle,
   onEdit,
   onDelete,
@@ -17,6 +18,8 @@ export function TaskCard({
   zone?: Zone;
   assignee?: Member;
   assigneeIndex: number;
+  /** False when this task is assigned to someone other than the active profile — the checkbox is disabled rather than letting anyone claim someone else's task. */
+  canComplete?: boolean;
   onToggle: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -32,9 +35,11 @@ export function TaskCard({
     <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-card border border-border transition-colors hover:border-foreground/15">
       <button
         onClick={onToggle}
+        disabled={!canComplete}
+        title={canComplete ? undefined : `Solo puede marcarla ${assignee?.name ?? "quien le toca"}`}
         className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 border-2 transition-colors ${
           checked ? "bg-primary border-primary" : "border-muted-foreground/30"
-        }`}
+        } ${!canComplete ? "opacity-40 cursor-not-allowed" : ""}`}
         aria-label="Marcar tarea"
       >
         {checked && <Check className="w-3 h-3 text-white" />}

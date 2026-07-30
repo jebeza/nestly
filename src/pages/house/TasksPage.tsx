@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
-import { Plus } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { useTasks, useZones, useMembers } from "@/lib/house/useHouse";
+import { isToday } from "date-fns";
+import { useTasks, useZones, useMembers, useCompletions } from "@/lib/house/useHouse";
 import { currentAssigneeId, isTaskPending } from "@/lib/house/recurrence";
+import { undoCompletion } from "@/lib/house/remote";
 import { ProgressRing } from "@/components/house/ProgressRing";
 import { ZoneChip } from "@/components/house/ZoneChip";
 import { MemberAvatar } from "@/components/house/MemberAvatar";
@@ -13,10 +15,11 @@ import type { Task } from "@/lib/house/types";
 import type { NewTaskInput } from "@/lib/house/remote";
 
 export function TasksPage() {
-  const { code } = useHouseContext();
+  const { code, activeMember } = useHouseContext();
   const { zones } = useZones(code);
   const { members } = useMembers(code);
   const { tasks, add, update, remove, toggle } = useTasks(code);
+  const completions = useCompletions(code);
 
   const [zoneFilter, setZoneFilter] = useState<string | null>(null);
   const [memberFilter, setMemberFilter] = useState<string | null>(null);
@@ -24,7 +27,9 @@ export function TasksPage() {
   const [editingTask, setEditingTask] = useState<Task | undefined>(undefined);
 
   const zoneById = useMemo(() => new Map(zones.map((z) => [z.id, z])), [zones]);
+  const memberById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
   const memberIndex = useMemo(() => new Map(members.map((m, i) => [m.id, i])), [members]);
+  const taskById = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
 
   const filtered = useMemo(
     () =>
@@ -34,6 +39,15 @@ export function TasksPage() {
 
   const dueToday = filtered.filter(isTaskPending).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const upcoming = filtered.filter((t) => !isTaskPending(t) && t.frequency !== "once").sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+
+  const completedToday = useMemo(
+    () =>
+      completions
+        .filter((c) => isToday(c.completedAt))
+        .filter((c) => (zoneFilter ? c.zoneId === zoneFilter : true) && (memberFilter ? c.memberId === memberFilter : true))
+        .sort((a, b) => b.completedAt - a.completedAt),
+    [completions, zoneFilter, memberFilter],
+  );
 
   const doneToday = filtered.length - dueToday.length - upcoming.length;
   const totalToday = doneToday + dueToday.length;
@@ -77,9 +91,22 @@ export function TasksPage() {
     }
   }
 
+  async function handleUndo(completionId: string) {
+    try {
+      await undoCompletion(code, completionId);
+    } catch (err) {
+      console.error(err);
+      toast.error("No se pudo deshacer. Inténtalo de nuevo.");
+    }
+  }
+
   function renderTask(task: Task) {
     const assigneeId = currentAssigneeId(task);
     const assignee = assigneeId ? members.find((m) => m.id === assigneeId) : undefined;
+    // Unassigned tasks are up for grabs; assigned ones can only be completed
+    // by whoever it's currently their turn — not by anyone else who happens
+    // to be using the shared device under a different profile.
+    const canComplete = !assigneeId || assigneeId === activeMember.id;
     return (
       <TaskCard
         key={task.id}
@@ -87,6 +114,7 @@ export function TasksPage() {
         zone={zoneById.get(task.zoneId)}
         assignee={assignee}
         assigneeIndex={assignee ? memberIndex.get(assignee.id) ?? 0 : 0}
+        canComplete={canComplete}
         onToggle={() => handleToggle(task.id)}
         onEdit={() => openEdit(task)}
         onDelete={() => handleDelete(task.id)}
@@ -162,6 +190,52 @@ export function TasksPage() {
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-widest mb-2">Próximas</p>
               <div className="space-y-2">{upcoming.map(renderTask)}</div>
             </div>
+          )}
+        </div>
+      )}
+
+      {tasks.length > 0 && (
+        <div>
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-widest mb-2">Completadas hoy</p>
+          {completedToday.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-4 text-center bg-card border border-border rounded-2xl">
+              Todavía no has completado nada hoy.
+            </p>
+          ) : (
+          <div className="space-y-2">
+            {completedToday.map((c) => {
+              const task = taskById.get(c.taskId);
+              const zone = zoneById.get(c.zoneId);
+              const member = c.memberId ? memberById.get(c.memberId) : undefined;
+              const memberIdx = member ? memberIndex.get(member.id) ?? 0 : 0;
+              return (
+                <div key={c.id} className="flex items-center gap-3 p-3.5 rounded-2xl bg-card border border-border opacity-70">
+                  <button
+                    onClick={() => handleUndo(c.id)}
+                    title="Deshacer"
+                    className="w-5 h-5 rounded-full bg-primary border-2 border-primary flex items-center justify-center flex-shrink-0 hover:opacity-80 transition-opacity"
+                    aria-label="Deshacer"
+                  >
+                    <Check className="w-3 h-3 text-white" />
+                  </button>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate line-through text-muted-foreground">{task?.text ?? "Tarea eliminada"}</p>
+                    <p className="flex items-center gap-1.5 mt-1 text-xs text-muted-foreground truncate">
+                      {zone && (
+                        <>
+                          <span className="inline-block w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: zone.color }} />
+                          <span className="truncate">{zone.name}</span>
+                        </>
+                      )}
+                      {member && <span className="truncate">{zone ? `· ${member.name}` : member.name}</span>}
+                    </p>
+                  </div>
+                  <span className="text-xs text-muted-foreground flex-shrink-0">+{c.points} pts</span>
+                  {member && <MemberAvatar member={member} index={memberIdx} size="xs" />}
+                </div>
+              );
+            })}
+          </div>
           )}
         </div>
       )}
